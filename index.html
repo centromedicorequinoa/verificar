@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Verificación de credencial | Centro Médico Requínoa</title>
+<style>
+  :root { --azul:#0b5d7a; --verde:#1e8e4e; --rojo:#b3261e; --gris:#5f6368; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f1f4f6; color:#1f2933; }
+  header { background:var(--azul); color:#fff; padding:16px 20px; text-align:center; }
+  header h1 { margin:0; font-size:1.15rem; letter-spacing:.3px; }
+  header p { margin:4px 0 0; font-size:.85rem; opacity:.9; }
+  main { max-width:420px; margin:20px auto; padding:0 16px; }
+  .tarjeta { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.08); overflow:hidden; }
+  .banda { padding:14px; text-align:center; color:#fff; font-weight:700; font-size:1.25rem; letter-spacing:1px; }
+  .vigente .banda { background:var(--verde); }
+  .desvinculado .banda, .noencontrada .banda { background:var(--rojo); }
+  .cuerpo { padding:20px; text-align:center; }
+  .foto { width:132px; height:132px; border-radius:50%; object-fit:cover; border:4px solid #e3e8ec; margin:0 auto 12px; display:block; }
+  .iniciales { width:132px; height:132px; border-radius:50%; background:#e3e8ec; color:var(--azul); font-size:2.6rem; font-weight:700; display:flex; align-items:center; justify-content:center; margin:0 auto 12px; }
+  .nombre { font-size:1.3rem; font-weight:700; margin:4px 0; }
+  .cargo { color:var(--gris); margin:0 0 14px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; text-align:left; margin:0 auto; max-width:300px; font-size:.95rem; }
+  dt { color:var(--gris); }
+  dd { margin:0; font-weight:600; }
+  .sis { margin-top:16px; font-size:.85rem; }
+  .sis a { color:var(--azul); }
+  .mensaje { font-size:1.05rem; line-height:1.5; }
+  .pie { text-align:center; font-size:.78rem; color:var(--gris); margin:14px 4px; line-height:1.5; }
+  .cargando { text-align:center; padding:40px 0; color:var(--gris); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Centro Médico Requínoa</h1>
+  <p>Verificación oficial de credenciales del personal</p>
+</header>
+<main>
+  <div id="resultado" class="cargando">Verificando credencial…</div>
+  <p class="pie" id="pie"></p>
+</main>
+<script>
+  // URL de la API (Apps Script). Reemplazar por la URL de la implementación web, terminada en /exec
+  const API = 'https://script.google.com/macros/s/AKfycbxNem9KW7yFOQ1EyyxI4xzVECIgs95WsBa1f2nLoSX9A_LeQr50V9cDkgTCCWlt92dN/exec';
+  const TELEFONO_CENTRO = ''; // opcional, ej: '+56 9 1234 5678'
+
+  const $res = document.getElementById('resultado');
+  const $pie = document.getElementById('pie');
+  const ahora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short' });
+
+  function el(tag, attrs, texto) {
+    const e = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v));
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function tarjeta(clase, titulo) {
+    $res.className = '';
+    $res.textContent = '';
+    const t = el('div', { class: 'tarjeta ' + clase });
+    t.appendChild(el('div', { class: 'banda' }, titulo));
+    const c = el('div', { class: 'cuerpo' });
+    t.appendChild(c);
+    $res.appendChild(t);
+    return c;
+  }
+  function iniciales(nombre) {
+    return String(nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('');
+  }
+  function pie(extra) {
+    $pie.textContent = 'Consultado el ' + ahora + ' (hora de Chile). ' + (extra || '') +
+      (TELEFONO_CENTRO ? ' Dudas: ' + TELEFONO_CENTRO + '.' : '');
+  }
+  function noEncontrada() {
+    const c = tarjeta('noencontrada', 'NO VÁLIDA');
+    c.appendChild(el('p', { class: 'mensaje' }, 'Esta credencial no existe en los registros de Centro Médico Requínoa. No la considere válida.'));
+    pie('Si cree que es un error, contacte al centro.');
+  }
+
+  const codigo = (new URLSearchParams(location.search).get('c') || '').trim().toUpperCase();
+  if (!/^[A-Z2-9]{12}$/.test(codigo)) {
+    noEncontrada();
+  } else {
+    fetch(API + '?id=' + encodeURIComponent(codigo))
+      .then(r => r.json())
+      .then(d => {
+        if (d.estado === 'VIGENTE') {
+          const c = tarjeta('vigente', '✔ CREDENCIAL VIGENTE');
+          if (d.foto) c.appendChild(el('img', { class: 'foto', src: d.foto, alt: 'Foto de ' + d.nombre }));
+          else c.appendChild(el('div', { class: 'iniciales' }, iniciales(d.nombre)));
+          c.appendChild(el('p', { class: 'nombre' }, d.nombre));
+          c.appendChild(el('p', { class: 'cargo' }, d.cargo));
+          const dl = el('dl');
+          [['Emitida', d.emision], ['Vigencia', 'Mientras mantenga vínculo con el centro']].forEach(([k, v]) => {
+            if (!v) return;
+            dl.appendChild(el('dt', {}, k));
+            dl.appendChild(el('dd', {}, v));
+          });
+          c.appendChild(dl);
+          if (d.sis) {
+            const p = el('p', { class: 'sis' }, 'Profesional de salud: puede confirmar su habilitación en el ');
+            p.appendChild(el('a', { href: 'https://rnpi.superdesalud.gob.cl/', target: '_blank', rel: 'noopener' }, 'Registro Nacional de Prestadores Individuales'));
+            p.appendChild(document.createTextNode(' de la Superintendencia de Salud.'));
+            c.appendChild(p);
+          }
+          pie('El estado se consulta en línea en cada escaneo.');
+        } else if (d.estado === 'DESVINCULADO') {
+          const c = tarjeta('desvinculado', '✖ CREDENCIAL NO VIGENTE');
+          c.appendChild(el('p', { class: 'mensaje' },
+            d.nombre + ' fue desvinculado/a de Centro Médico Requínoa' + (d.desde ? ' desde el ' + d.desde : '') + '.'));
+          c.appendChild(el('p', { class: 'mensaje' }, 'Esta credencial ya no autoriza a su portador a actuar en nombre del centro.'));
+          pie('Si la encontró, le agradecemos devolverla al centro.');
+        } else if (d.estado === 'ANULADA') {
+          const c = tarjeta('desvinculado', '✖ CREDENCIAL ANULADA');
+          c.appendChild(el('p', { class: 'mensaje' }, 'Esta credencial fue reemplazada por una nueva y ya no es válida.'));
+          pie('Si la encontró, le agradecemos devolverla al centro.');
+        } else {
+          noEncontrada();
+        }
+      })
+      .catch(() => {
+        $res.className = 'cargando';
+        $res.textContent = 'No fue posible verificar en este momento. Revise su conexión e intente de nuevo.';
+        pie('');
+      });
+  }
+</script>
+</body>
+</html>
